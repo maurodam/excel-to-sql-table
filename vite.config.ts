@@ -1,3 +1,4 @@
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
-export default defineConfig({plugins:[tailwindcss()],server:{port:1420,strictPort:true},clearScreen:false});
+// Percorsi relativi: il sito funziona anche in una sottocartella, come su GitHub Pages.
+export default defineConfig({base:'./',plugins:[tailwindcss()]});

@@ -1,7 +1,7 @@
 """Generate a tiny, inspectable XLSX regression fixture using only Python stdlib."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
-root = Path(__file__).resolve().parents[1] / 'src-tauri/tests/fixtures'
+root = Path(__file__).resolve().parents[1] / 'tests/fixtures'
 with ZipFile(root / 'sample.xlsx', 'w', ZIP_DEFLATED) as z:
     z.writestr('[Content_Types].xml', '''<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>''')
     z.writestr('_rels/.rels', '''<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>''')

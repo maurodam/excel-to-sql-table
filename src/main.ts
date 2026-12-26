@@ -1,9 +1,8 @@
 import './style.css';
-import { invoke, isTauri } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
-import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+import { generateSql } from './sql.ts';
+import type { Sheet } from './workbook.ts';
+import type { WorkerResult } from './worker.ts';
 
-type Sheet = { name: string; headers: string[]; rows: (string | null)[][]; warnings: string[] };
 let sheets: Sheet[] = [];
 let selected = 0;
 let included: boolean[][] = [];
@@ -14,7 +13,7 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
 <header class="border-b border-slate-200 bg-white"><div class="mx-auto flex max-w-[1600px] items-center justify-between px-8 py-5"><div class="flex items-center gap-3"><span class="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-800 font-mono text-lg text-white">SQL</span><div><h1 class="text-lg font-semibold tracking-tight">Excel to SQL</h1><p class="text-xs text-slate-500">Da foglio di calcolo a script SQL Server</p></div></div><span class="rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">Locale · nessun upload</span></div></header>
 <main class="mx-auto max-w-[1600px] px-8 py-8">
-<div class="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p class="mb-2 text-xs font-semibold uppercase tracking-[.16em] text-teal-700">Conversione</p><h2 class="text-3xl font-semibold tracking-tight">I tuoi dati, pronti per SQL.</h2><p class="mt-2 text-sm text-slate-500">Importa Excel, controlla le celle e genera lo script.</p></div><button id="import" class="primary">Apri file Excel <span aria-hidden="true">＋</span></button></div>
+<div class="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p class="mb-2 text-xs font-semibold uppercase tracking-[.16em] text-teal-700">Conversione</p><h2 class="text-3xl font-semibold tracking-tight">I tuoi dati, pronti per SQL.</h2><p class="mt-2 text-sm text-slate-500">Importa Excel, controlla le celle e genera lo script.</p></div><button id="import" class="primary">Apri file Excel <span aria-hidden="true">＋</span></button><input id="file" type="file" accept=".xlsx,.xls" hidden></div>
 <p id="status" role="status" aria-live="polite" class="mb-5 min-h-5 text-sm text-slate-600">Seleziona un file .xlsx o .xls per iniziare.</p>
 <div class="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
 <section class="panel flex min-w-0 flex-col"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5"><div><h3 class="font-semibold">01 <span class="ml-2">Anteprima dati</span></h3><p id="filename" class="mt-1 max-w-80 truncate text-xs text-slate-500">Nessun file selezionato</p></div><label class="text-xs text-slate-500">Foglio <select id="sheet" disabled class="ml-2 max-w-48 rounded-lg border border-slate-200 bg-white p-2 text-sm text-slate-800"><option>—</option></select></label></div>
@@ -29,10 +28,21 @@ app.innerHTML = `
 <div class="px-5 pb-5"><button id="generate" disabled class="primary w-full">Genera script SQL</button></div>
 <div class="mx-5 flex items-center justify-between rounded-t-lg bg-slate-900 px-4 py-3 text-xs text-slate-400"><span>SQL SERVER</span><div class="flex gap-4"><button id="clear" disabled class="text-slate-300 hover:text-white">Svuota</button><button id="copy" disabled class="text-teal-300 hover:text-teal-100">Copia script</button></div></div>
 <textarea id="output" aria-label="Script SQL generato" readonly spellcheck="false" placeholder="-- Lo script generato apparirà qui" class="mx-5 mb-5 min-h-64 flex-1 resize-y rounded-b-lg border-0 bg-slate-900 p-4 font-mono text-xs leading-6 text-teal-100 outline-none"></textarea></section></div>
-<footer class="mt-6 text-xs text-slate-400">Le formule usano valori salvati nel file. Nessuna query viene eseguita sul database.</footer></main>`;
+<footer class="mt-6 text-xs text-slate-400">Il file resta nel browser: nessun dato viene inviato. Le formule usano valori salvati nel file. Nessuna query viene eseguita sul database.</footer></main>`;
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = (text: string, error = false) => { el('status').textContent = text; el('status').className = `mb-5 min-h-5 text-sm ${error ? 'text-red-700' : 'text-slate-600'}`; };
+const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 const output = el<HTMLTextAreaElement>('output');
+function readFile(file: File): Promise<Sheet[]> {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  return new Promise<Sheet[]>((resolve, reject) => {
+    worker.addEventListener('message', (event: MessageEvent<WorkerResult>) => {
+      if ('error' in event.data) reject(new Error(event.data.error)); else resolve(event.data.sheets);
+    });
+    worker.addEventListener('error', () => reject(new Error('Impossibile leggere il file: errore durante l’elaborazione.')));
+    worker.postMessage(file);
+  }).finally(() => worker.terminate());
+}
 function invalidate() { output.value = ''; buttons(); }
 function buttons() {
   for (const id of ['import', 'sheet', 'name', 'transaction', 'include-select', 'drop-existing']) (el(id) as HTMLInputElement).disabled = busy || (id === 'sheet' && !sheets.length);
@@ -108,21 +118,20 @@ function renderGrid() {
   el('warnings').classList.toggle('hidden', !sheet.warnings.length);
   renderColumns(); buttons();
 }
-el('import').addEventListener('click', async () => {
-  if (!isTauri()) { status('Apri l’app desktop con npm run tauri dev per importare file Excel.', true); return; }
-  busy = true; buttons();
+el('import').addEventListener('click', () => el('file').click());
+el('file').addEventListener('change', async () => {
+  const input = el<HTMLInputElement>('file');
+  const file = input.files?.[0];
+  input.value = ''; // Consente di riaprire lo stesso file dopo averlo modificato.
+  if (!file) return;
+  busy = true; buttons(); status('Lettura del file Excel…');
   try {
-    const path = await open({ multiple: false, filters: [{name: 'Excel', extensions: ['xlsx', 'xls']}] });
-    if (!path) return;
-    status('Lettura del file Excel…');
-    const workbook = await invoke<{sheets: Sheet[]}>('import_workbook', {path});
-    if (!workbook.sheets.length) throw new Error('Il file non contiene fogli.');
-    sheets = workbook.sheets; included = sheets.map(sheet => sheet.headers.map(() => true)); selected = 0; page = 0;
+    sheets = await readFile(file); included = sheets.map(sheet => sheet.headers.map(() => true)); selected = 0; page = 0;
     const select = el<HTMLSelectElement>('sheet'); select.replaceChildren();
     sheets.forEach((sheet, i) => select.add(new Option(sheet.name, String(i))));
-    el('filename').textContent = path.split(/[\\/]/).pop()!;
+    el('filename').textContent = file.name;
     invalidate(); renderGrid(); status('File caricato. Controlla i dati prima di generare SQL.');
-  } catch (error) { status(String(error), true); }
+  } catch (error) { status(errorText(error), true); }
   finally { busy = false; buttons(); }
 });
 el('sheet').addEventListener('change', () => { selected = Number(el<HTMLSelectElement>('sheet').value); page = 0; invalidate(); renderGrid(); });
@@ -133,25 +142,25 @@ for (const id of ['transaction', 'include-select', 'drop-existing']) el(id).addE
 for (const [id, value] of [['all-columns', true], ['no-columns', false]] as const) {
   el(id).addEventListener('click', () => { included[selected].fill(value); renderColumns(); invalidate(); });
 }
-el('generate').addEventListener('click', async () => {
-  busy = true; buttons(); status('Generazione SQL…');
+el('generate').addEventListener('click', () => {
   try {
     const sheet = sheets[selected];
     const columns = sheet.headers.flatMap((_, index) => included[selected][index] ? [index] : []);
-    if (!columns.length) throw new Error('Seleziona almeno una colonna.');
-    output.value = await invoke<string>('generate_sql', {
-      table: { headers: columns.map(index => sheet.headers[index]), rows: sheet.rows.map(row => columns.map(index => row[index])) },
-      name: el<HTMLInputElement>('name').value,
-      transaction: el<HTMLInputElement>('transaction').checked,
-      includeSelect: el<HTMLInputElement>('include-select').checked,
-      dropExisting: el<HTMLInputElement>('drop-existing').checked,
-    });
+    output.value = generateSql(
+      { headers: columns.map(index => sheet.headers[index]), rows: sheet.rows.map(row => columns.map(index => row[index])) },
+      el<HTMLInputElement>('name').value,
+      {
+        transaction: el<HTMLInputElement>('transaction').checked,
+        includeSelect: el<HTMLInputElement>('include-select').checked,
+        dropExisting: el<HTMLInputElement>('drop-existing').checked,
+      },
+    );
     status(`Script generato: ${sheet.rows.length} INSERT. Nessuna query eseguita.`);
-  } catch (error) { status(String(error), true); }
-  finally { busy = false; buttons(); }
+  } catch (error) { status(errorText(error), true); }
+  buttons();
 });
 el('clear').addEventListener('click', () => { invalidate(); status('Output svuotato.'); });
 el('copy').addEventListener('click', async () => {
-  try { await writeText(output.value); status('Script copiato negli appunti.'); }
-  catch (error) { status(String(error), true); }
+  try { await navigator.clipboard.writeText(output.value); status('Script copiato negli appunti.'); }
+  catch { output.select(); status('Copia bloccata dal browser: lo script è selezionato, usa Ctrl+C o ⌘C.', true); }
 });

@@ -8,4 +8,4 @@ for col, name in enumerate(['Nome', 'Totale', 'Vuoto']):
 sheet.write(1, 0, "  L'雪  ")
 sheet.write(1, 1, 12.5)
 book.add_sheet('Vuoto')
-book.save(str(Path(__file__).resolve().parents[1] / 'src-tauri/tests/fixtures/sample.xls'))
+book.save(str(Path(__file__).resolve().parents[1] / 'tests/fixtures/sample.xls'))
