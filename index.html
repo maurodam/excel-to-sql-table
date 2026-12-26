@@ -1,1 +1,206 @@
-<!doctype html><html lang="it"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'"><meta name="description" content="Converte fogli Excel in script SQL Server direttamente nel browser, senza upload."><title>Excel to SQL</title><link rel="icon" type="image/svg+xml" href="./icon.svg"></head><body><div id="app"></div><script type="module" src="/src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Converte fogli Excel in script SQL Server direttamente nel browser, senza upload."
+    />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Excel to SQL</title>
+    <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+    <script src="vendor/tailwind.js"></script>
+    <style type="text/tailwindcss">
+      @import 'tailwindcss';
+      @layer base {
+        body {
+          @apply m-0 bg-slate-50 font-sans text-slate-800 antialiased;
+        }
+        button {
+          @apply cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+        }
+        button:focus-visible,
+        input:focus-visible,
+        select:focus-visible,
+        textarea:focus-visible {
+          @apply outline-2 outline-offset-2 outline-teal-600;
+        }
+        th {
+          @apply sticky top-0 z-10 border-b border-slate-200 bg-slate-100 px-3 py-3 font-semibold text-slate-600;
+        }
+        td {
+          @apply border-b border-r border-slate-100 px-3 py-2;
+        }
+        tbody tr {
+          @apply hover:bg-teal-50/50;
+        }
+        td:first-child {
+          @apply bg-slate-50 text-slate-400;
+        }
+        td input,
+        th input {
+          @apply w-full min-w-32 rounded border border-transparent bg-transparent px-1 py-1 focus:border-teal-500 focus:bg-white;
+        }
+        td input::placeholder {
+          @apply italic text-slate-400;
+        }
+      }
+      @layer components {
+        .primary {
+          @apply inline-flex items-center justify-center gap-5 rounded-lg bg-teal-800 px-5 py-3 text-sm font-medium text-white hover:bg-teal-900;
+        }
+        .secondary {
+          @apply rounded border border-slate-200 bg-white px-2 py-1 text-sm hover:bg-slate-100;
+        }
+        .panel {
+          @apply overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="border-b border-slate-200 bg-white">
+      <div class="mx-auto flex max-w-[1600px] items-center justify-between px-8 py-5">
+        <div class="flex items-center gap-3">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-800 font-mono text-lg text-white"
+            >SQL</span
+          >
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight">Excel to SQL</h1>
+            <p class="text-xs text-slate-500">Da foglio di calcolo a script SQL Server</p>
+          </div>
+        </div>
+        <span class="rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">Locale · nessun upload</span>
+      </div>
+    </header>
+    <main class="mx-auto max-w-[1600px] px-8 py-8">
+      <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="mb-2 text-xs font-semibold uppercase tracking-[.16em] text-teal-700">Conversione</p>
+          <h2 class="text-3xl font-semibold tracking-tight">I tuoi dati, pronti per SQL.</h2>
+          <p class="mt-2 text-sm text-slate-500">Importa Excel, controlla le celle e genera lo script.</p>
+        </div>
+        <button id="import" class="primary">Apri file Excel <span aria-hidden="true">＋</span></button
+        ><input id="file" type="file" accept=".xlsx,.xls" hidden />
+      </div>
+      <p id="status" role="status" aria-live="polite" class="mb-5 min-h-5 text-sm text-slate-600">
+        Seleziona un file .xlsx o .xls per iniziare.
+      </p>
+      <div class="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <section class="panel flex min-w-0 flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
+            <div>
+              <h3 class="font-semibold">01 <span class="ml-2">Anteprima dati</span></h3>
+              <p id="filename" class="mt-1 max-w-80 truncate text-xs text-slate-500">Nessun file selezionato</p>
+            </div>
+            <label class="text-xs text-slate-500"
+              >Foglio
+              <select
+                id="sheet"
+                disabled
+                class="ml-2 max-w-48 rounded-lg border border-slate-200 bg-white p-2 text-sm text-slate-800"
+              >
+                <option>—</option>
+              </select></label
+            >
+          </div>
+          <fieldset id="columns" hidden class="border-b border-slate-200 px-5 py-4">
+            <legend class="sr-only">Colonne da includere nello script</legend>
+            <div class="mb-3 flex items-center justify-between gap-3">
+              <span class="text-xs font-medium text-slate-600">Colonne da includere</span>
+              <div class="flex gap-3 text-xs text-teal-800">
+                <button id="all-columns" type="button">Tutte</button
+                ><button id="no-columns" type="button">Nessuna</button>
+              </div>
+            </div>
+            <div id="column-list" class="flex max-h-28 flex-wrap gap-x-4 gap-y-2 overflow-auto"></div>
+            <p class="mt-3 text-[11px] text-slate-400">
+              Usa i pulsanti nelle intestazioni per riordinare le colonne, anche nello script.
+            </p>
+          </fieldset>
+          <div id="warnings" class="hidden border-b border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"></div>
+          <div id="grid" class="h-[420px] overflow-auto">
+            <div class="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+              <span class="text-4xl text-teal-700" aria-hidden="true">▦</span>
+              <p class="font-medium">Il tuo foglio apparirà qui</p>
+              <p class="max-w-64 text-sm text-slate-500">
+                Prima riga come intestazione. Celle modificabili prima della conversione.
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-500">
+            <span id="count">0 righe · 0 colonne</span>
+            <div class="flex items-center gap-3">
+              <button id="previous" class="secondary" disabled aria-label="Pagina precedente">‹</button
+              ><span id="page"></span
+              ><button id="next" class="secondary" disabled aria-label="Pagina successiva">›</button>
+            </div>
+          </div>
+          <p class="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+            Cella vuota Excel = NULL. Modifica una cella per usare testo, anche vuoto. Tasto destro o Alt+Canc: imposta
+            NULL.
+          </p>
+        </section>
+        <section class="panel flex min-w-0 flex-col">
+          <div class="border-b border-slate-200 p-5">
+            <h3 class="font-semibold">02 <span class="ml-2">Script SQL</span></h3>
+            <p class="mt-1 text-xs text-slate-500">CREATE TABLE + INSERT · colonne NVARCHAR(MAX)</p>
+          </div>
+          <div class="grid gap-4 p-5 sm:grid-cols-2">
+            <label class="text-xs font-medium text-slate-600"
+              >Nome tabella<input
+                id="name"
+                placeholder="#temp"
+                class="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-900"
+                maxlength="128"
+              /><span class="mt-1 block text-[11px] font-normal text-slate-400"
+                >Vuoto: #temp. Nome singolo, senza schema.</span
+              ></label
+            ><label class="flex items-start gap-2 pt-7 text-sm"
+              ><input id="transaction" type="checkbox" checked class="mt-1 accent-teal-700" /><span
+                >Includi transazione<span class="mt-1 block text-xs text-slate-500">Termina con ROLLBACK</span></span
+              ></label
+            >
+          </div>
+          <div class="flex flex-wrap gap-x-5 gap-y-3 px-5 pb-4 text-sm">
+            <label class="flex items-center gap-2"
+              ><input id="include-select" type="checkbox" checked class="accent-teal-700" />Includi SELECT finale</label
+            ><label class="flex items-center gap-2"
+              ><input id="drop-existing" type="checkbox" checked class="accent-teal-700" />Includi DROP se esiste</label
+            >
+            <p class="w-full text-xs text-slate-500">
+              DROP elimina la tabella esistente quando esegui lo script. Con transazione, ROLLBACK annulla le modifiche.
+              Con DROP attivo, usa SSMS o sqlcmd (batch GO).
+            </p>
+          </div>
+          <div class="px-5 pb-5"><button id="generate" disabled class="primary w-full">Genera script SQL</button></div>
+          <div
+            class="mx-5 flex items-center justify-between rounded-t-lg bg-slate-900 px-4 py-3 text-xs text-slate-400"
+          >
+            <span>SQL SERVER</span>
+            <div class="flex gap-4">
+              <button id="clear" disabled class="text-slate-300 hover:text-white">Svuota</button
+              ><button id="copy" disabled class="text-teal-300 hover:text-teal-100">Copia script</button>
+            </div>
+          </div>
+          <textarea
+            id="output"
+            aria-label="Script SQL generato"
+            readonly
+            spellcheck="false"
+            placeholder="-- Lo script generato apparirà qui"
+            class="mx-5 mb-5 min-h-64 flex-1 resize-y rounded-b-lg border-0 bg-slate-900 p-4 font-mono text-xs leading-6 text-teal-100 outline-none"
+          ></textarea>
+        </section>
+      </div>
+      <footer class="mt-6 text-xs text-slate-400">
+        Il file resta nel browser: nessun dato viene inviato. Le formule usano valori salvati nel file. Nessuna query
+        viene eseguita sul database.
+      </footer>
+    </main>
+    <script src="vendor/xlsx.js"></script>
+    <script src="convert.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,30 +1,27 @@
 # Excel to SQL
 
-Pagina web statica che converte un foglio Excel in uno script SQL Server. TypeScript, Vite e Tailwind CSS 4; lettura dei file con [SheetJS](https://docs.sheetjs.com/). Tutto avviene nel browser: nessun server, nessun upload, nessuna connessione al database.
+Pagina web statica che converte un foglio Excel in uno script SQL Server. HTML, Tailwind CSS e JavaScript semplice, senza compilazione né dipendenze da installare. Tutto avviene nel browser: nessun server, nessun upload, nessuna connessione al database.
 
 Indirizzo dopo la pubblicazione: <https://maurodam.github.io/excel-to-sql-table/>
 
 ![Anteprima](assets/preview.png)
 
-## Sviluppo
-
-Richiede Node.js 22.18 o successivo.
-
-```sh
-npm ci
-npm run dev      # server di sviluppo
-npm test         # test di lettura Excel e generazione SQL
-npm run build    # sito statico in dist/
-npm run preview  # prova locale di dist/
-```
-
-`dist/` usa percorsi relativi e funziona su qualsiasi hosting statico, anche in una sottocartella. Va servita via HTTP: aprire `index.html` direttamente dal disco non funziona.
-
 ## Pubblicazione su GitHub Pages
 
-Una sola volta: nel repository, **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+Una sola volta: nel repository, **Settings → Pages → Build and deployment → Source: Deploy from a branch**, poi branch `master` e cartella `/ (root)`.
 
-Da quel momento ogni push su `master` esegue test e build e pubblica il sito (`.github/workflows/deploy.yml`). Il workflow si può avviare anche a mano dalla scheda Actions.
+Da quel momento ogni push su `master` aggiorna il sito.
+
+## File
+
+- `index.html`: pagina e stili Tailwind. Le classi si modificano direttamente, senza ricompilare.
+- `app.js`: interfaccia.
+- `convert.js`: lettura dei file Excel e generazione dello script SQL.
+- `vendor/`: librerie già pronte, [Tailwind CSS](https://tailwindcss.com/) 4.3.5 (build per browser) e [SheetJS](https://docs.sheetjs.com/) 0.20.3. Per aggiornarle basta sostituire i file.
+
+Per provarla in locale, avvia `python3 -m http.server` nella cartella e apri <http://localhost:8000>.
+
+Test facoltativi, con Node.js 22 o successivo: `node --test tests/*.mjs`.
 
 ## Utilizzo
 
@@ -51,9 +48,6 @@ Da quel momento ogni push su `master` esegue test e build e pubblica il sito (`.
 - Con DROP attivo, separatori `GO` dividono i batch ([indicazione Microsoft](https://learn.microsoft.com/en-us/sql/t-sql/statements/drop-table-transact-sql?view=sql-server-ver17)): usa SSMS, sqlcmd o un client che supporta `GO`, mantenendo la stessa sessione.
 - La transazione opzionale termina con `ROLLBACK TRANSACTION`.
 
-## Note tecniche
+## Versioni precedenti
 
-- SheetJS è installato dal sito ufficiale perché la versione su npm è ferma alla 0.18.5, con vulnerabilità note. Il lockfile ne fissa versione e hash.
-- Il file viene letto in un Web Worker, così i fogli grandi non bloccano la pagina.
-- I file di prova in `tests/fixtures` si rigenerano con gli script Python in `scripts/`.
-- Le versioni desktop precedenti (WinForms e Tauri) restano nella cronologia Git.
+Le versioni desktop (WinForms e Tauri) restano nella cronologia Git.
