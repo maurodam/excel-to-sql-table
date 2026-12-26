@@ -8,7 +8,7 @@ App online: <https://maurodam.github.io/excel-to-sql-table/>
 
 ## Pubblicazione su GitHub Pages
 
-GitHub Pages pubblica la cartella radice del branch `feature/web-github-pages`. Ogni push su questo branch aggiorna il sito.
+GitHub Pages pubblica la cartella radice del branch `master`. Ogni push su questo branch aggiorna il sito.
 
 ## File
 
