@@ -2,15 +2,13 @@
 
 Pagina web statica che converte un foglio Excel in uno script SQL Server. HTML, Tailwind CSS e JavaScript semplice, senza compilazione né dipendenze da installare. Tutto avviene nel browser: nessun server, nessun upload, nessuna connessione al database.
 
-Indirizzo dopo la pubblicazione: <https://maurodam.github.io/excel-to-sql-table/>
+App online: <https://maurodam.github.io/excel-to-sql-table/>
 
 ![Anteprima](assets/preview.png)
 
 ## Pubblicazione su GitHub Pages
 
-Una sola volta: nel repository, **Settings → Pages → Build and deployment → Source: Deploy from a branch**, poi branch `master` e cartella `/ (root)`.
-
-Da quel momento ogni push su `master` aggiorna il sito.
+GitHub Pages pubblica la cartella radice del branch `feature/web-github-pages`. Ogni push su questo branch aggiorna il sito.
 
 ## File
 
